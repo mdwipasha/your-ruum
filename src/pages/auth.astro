@@ -12,7 +12,7 @@ import AuthPanel from '../components/AuthPanel';
         <h1 class="text-2xl font-black text-ink">Welcome back</h1>
         <p class="mt-1 text-xs text-stone-500">Sign in to save private ruums, like, and comment.</p>
       </div>
-      <AuthPanel client:load />
+      <AuthPanel client:only="react" />
     </div>
     <p class="mt-6 text-xs text-stone-500">
       <a href="/" class="hover:underline">← Back to home</a>

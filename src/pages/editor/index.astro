@@ -3,5 +3,5 @@ import Layout from '../../layouts/Layout.astro';
 import RoomEditor2D from '../../components/RoomEditor2D';
 ---
 <Layout title="Ruum Editor · Your Ruum">
-  <RoomEditor2D client:load />
+  <RoomEditor2D client:only="react" />
 </Layout>

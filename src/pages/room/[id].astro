@@ -23,6 +23,6 @@ const pageUrl = `/room/${id}`;
   <Navbar client:load />
 
   <main class="min-h-[calc(100vh-65px)]">
-    <SharedRoomView roomId={id!} client:load />
+    <SharedRoomView roomId={id!} client:only="react" />
   </main>
 </Layout>
