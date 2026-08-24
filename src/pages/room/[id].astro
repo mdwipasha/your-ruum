@@ -1,6 +1,28 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import Navbar from '../../components/Navbar';
 import SharedRoomView from '../../components/SharedRoomView';
+import { getRoomServer } from '../../lib/room-repository';
+
 const { id } = Astro.params;
+const room = id ? await getRoomServer(id) : null;
+
+const roomName = room?.name || 'Ruum Design';
+const pageTitle = `Your Ruum — ${roomName}`;
+const pageDescription = `Explore "${roomName}" in interactive 2D and 3D. Designed on Your Ruum.`;
+const pageImage = room?.thumbnail_url || '/logo.png';
+const pageUrl = `/room/${id}`;
 ---
-<Layout title="Shared room · Dream Room Designer"><SharedRoomView roomId={id!} client:load /></Layout>
+<Layout
+  title={pageTitle}
+  description={pageDescription}
+  image={pageImage}
+  url={pageUrl}
+  type="article"
+>
+  <Navbar client:load />
+
+  <main class="min-h-[calc(100vh-65px)]">
+    <SharedRoomView roomId={id!} client:load />
+  </main>
+</Layout>

@@ -1,0 +1,14 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Navbar from '../../components/Navbar';
+import ProfilePage from '../../components/ProfilePage';
+
+const { id } = Astro.params;
+---
+<Layout title="Profile · Your Ruum">
+  <Navbar activePath="/profile" client:load />
+
+  <main class="min-h-[calc(100vh-65px)]">
+    <ProfilePage userId={id!} client:load />
+  </main>
+</Layout>

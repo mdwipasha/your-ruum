@@ -1,0 +1,20 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Navbar from '../components/Navbar';
+import ExploreGrid from '../components/ExploreGrid';
+---
+<Layout title="Explore Ruums · Your Ruum">
+  <Navbar activePath="/explore" client:load />
+
+  <main class="mx-auto max-w-6xl px-6 py-10 pb-20">
+    <div class="mb-8">
+      <p class="text-xs font-bold uppercase tracking-wider text-terracotta">Community</p>
+      <h1 class="mt-1 text-3xl font-black sm:text-4xl text-ink">Explore Ruums</h1>
+      <p class="mt-2 text-sm text-stone-500 max-w-xl">
+        Discover ruums created and shared by the community. Like, bookmark, or remix any design into your own space.
+      </p>
+    </div>
+
+    <ExploreGrid client:load />
+  </main>
+</Layout>

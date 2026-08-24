@@ -1,4 +1,35 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import Navbar from '../components/Navbar';
 ---
-<Layout title="Dream Room Designer"><main class="mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-10 sm:px-10"><nav class="flex items-center justify-between"><a href="/" class="text-lg font-black tracking-tight">Dream Room <span class="text-terracotta">Designer</span></a><a href="/editor" class="rounded-full border border-stone-300 bg-paper px-4 py-2 text-sm font-semibold">Open editor</a></nav><section class="flex flex-1 flex-col justify-center py-20 md:max-w-3xl"><p class="mb-4 text-sm font-bold uppercase tracking-[0.2em] text-terracotta">Free, no sign-up</p><h1 class="text-5xl font-black tracking-tight text-ink sm:text-7xl">Make a room that feels like <span class="text-terracotta">you.</span></h1><p class="mt-6 max-w-xl text-lg leading-8 text-stone-600">Plan a room in a friendly top-down editor. Place furniture, tune the palette, and take your layout with you.</p><div class="mt-9 flex flex-wrap gap-3"><a href="/editor" class="rounded-full bg-terracotta px-6 py-3 font-bold text-white shadow-sm">Start designing</a><a href="/editor" class="rounded-full border border-stone-300 bg-paper px-6 py-3 font-bold">Try the starter room</a></div></section></main></Layout>
+<Layout title="Your Ruum · 3D Ruum Planner & Interior Designer">
+  <Navbar activePath="/" client:load />
+
+  <main class="mx-auto flex min-h-[calc(100vh-65px)] max-w-6xl flex-col justify-center px-6 py-16 sm:px-10">
+    <section class="max-w-3xl">
+      <p class="mb-4 inline-block text-xs font-bold uppercase tracking-[0.2em] text-terracotta">
+        Free 2D & 3D Ruum Planner
+      </p>
+      <h1 class="text-5xl font-black tracking-tight text-ink sm:text-7xl leading-none">
+        Make a space that feels like <span class="text-terracotta">you.</span>
+      </h1>
+      <p class="mt-6 max-w-xl text-lg leading-relaxed text-stone-600">
+        Draft your floor plan in an intuitive 2D editor, arrange real-scale furniture and color palettes, then instantly step inside with interactive 3D preview.
+      </p>
+      <div class="mt-10 flex flex-wrap items-center gap-4">
+        <a
+          href="/editor"
+          class="rounded-full bg-terracotta px-8 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-terracotta/90 hover:shadow-md"
+        >
+          Start Designing
+        </a>
+        <a
+          href="/explore"
+          class="rounded-full border border-stone-300 bg-paper px-8 py-3.5 text-sm font-bold text-ink shadow-sm transition-colors hover:border-ink hover:bg-white"
+        >
+          Explore Ruums
+        </a>
+      </div>
+    </section>
+  </main>
+</Layout>

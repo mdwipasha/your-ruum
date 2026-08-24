@@ -1,7 +1,61 @@
 ---
-import '../styles/global.css';
-interface Props { title?: string }
-const { title = 'Dream Room Designer' } = Astro.props;
+import "../styles/global.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+  url?: string;
+  type?: string;
+}
+
+const {
+  title = "Your Ruum · 3D Ruum Planner & Interior Designer",
+  description = "Design your ruum in a simple 2D canvas, then explore it as an interactive 3D scene. Customize layouts, colors, and furniture. Free and open.",
+  image = "/logo.png",
+  url = "https://your-ruum.vercel.app/",
+  type = "website",
+} = Astro.props;
+
+const canonicalUrl = url.startsWith("http")
+  ? url
+  : new URL(url, Astro.url).href;
+const imageUrl = image.startsWith("http")
+  ? image
+  : new URL(image, Astro.url).href;
 ---
+
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width" /><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><title>{title}</title></head><body><slot /></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f9f5ee" />
+
+    <!-- Primary Meta Tags -->
+    <title>{title}</title>
+    <meta name="title" content={title} />
+    <meta name="description" content={description} />
+
+    <!-- Open Graph / Facebook / WhatsApp / Telegram -->
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content="Your Ruum" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter / X -->
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content={canonicalUrl} />
+    <meta property="twitter:title" content={title} />
+    <meta property="twitter:description" content={description} />
+    <meta property="twitter:image" content={imageUrl} />
+  </head>
+  <body class="bg-cream text-ink antialiased overflow-x-hidden min-h-screen">
+    <slot />
+  </body>
+</html>
