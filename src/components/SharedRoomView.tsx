@@ -12,9 +12,9 @@ import {
 import { getUser } from '../lib/auth';
 import type { FurnitureCatalogItem, SavedRoom } from '../lib/types';
 import type { User } from '../lib/auth';
-import RoomCanvas from './RoomCanvas';
 import CommentsPanel from './CommentsPanel';
 
+const RoomCanvas = lazy(() => import('./RoomCanvas'));
 const RoomPreview3D = lazy(() => import('./RoomPreview3D'));
 
 interface Props {
@@ -306,7 +306,15 @@ export default function SharedRoomView({ roomId }: Props) {
 
       {/* 2D / 3D Layout Grid */}
       <div className="mt-6 grid overflow-hidden rounded-xl border border-stone-200 bg-paper xl:grid-cols-2 shadow-sm">
-        <RoomCanvas design={room.layout} catalog={catalog} />
+        <Suspense
+          fallback={
+            <div className="grid min-h-[480px] place-items-center bg-stone-100 text-xs font-semibold text-stone-500">
+              Loading 2D canvas…
+            </div>
+          }
+        >
+          <RoomCanvas design={room.layout} catalog={catalog} />
+        </Suspense>
         <Suspense
           fallback={
             <div className="grid min-h-[480px] place-items-center bg-stone-100 text-xs font-semibold text-stone-500">

@@ -8,9 +8,9 @@ import type { User } from '../lib/auth';
 import { formatDimension, generateRoomPolygon } from '../lib/measurements';
 import FurnitureCatalogPanel from './FurnitureCatalogPanel';
 import FurnitureLayerSidebar from './FurnitureLayerSidebar';
-import RoomCanvas from './RoomCanvas';
 import UserMenu from './UserMenu';
 
+const RoomCanvas = lazy(() => import('./RoomCanvas'));
 const RoomPreview3D = lazy(() => import('./RoomPreview3D'));
 
 interface Props {
@@ -656,25 +656,33 @@ export default function RoomEditor2D({ roomId }: Props) {
 
           {/* 2D Canvas Area */}
           <div className="flex-1 min-h-[500px] sm:min-h-[640px] flex overflow-hidden">
-            <RoomCanvas
-              design={design}
-              catalog={catalog}
-              selectedId={selectedId}
-              selectedWallId={selectedWallId}
-              editable
-              unit={unit}
-              onSelect={(id) => {
-                setSelectedWallId(null);
-                setSelectedId(id);
-              }}
-              onSelectWall={(id) => {
-                setSelectedId(null);
-                setSelectedWallId(id);
-              }}
-              onChangeItem={updateItem}
-              onChangeWall={updateWall}
-              stageRef={stageRef}
-            />
+            <Suspense
+              fallback={
+                <div className="grid h-full w-full place-items-center bg-[#ede6db] text-xs font-semibold text-stone-500">
+                  Loading 2D canvas…
+                </div>
+              }
+            >
+              <RoomCanvas
+                design={design}
+                catalog={catalog}
+                selectedId={selectedId}
+                selectedWallId={selectedWallId}
+                editable
+                unit={unit}
+                onSelect={(id) => {
+                  setSelectedWallId(null);
+                  setSelectedId(id);
+                }}
+                onSelectWall={(id) => {
+                  setSelectedId(null);
+                  setSelectedWallId(id);
+                }}
+                onChangeItem={updateItem}
+                onChangeWall={updateWall}
+                stageRef={stageRef}
+              />
+            </Suspense>
           </div>
         </section>
 
