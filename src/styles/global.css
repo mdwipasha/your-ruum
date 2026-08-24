@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@theme { --color-ink: #312c28; --color-cream: #f9f5ee; --color-paper: #fffdf8; --color-terracotta: #bf684e; --color-sage: #8aa17b; --color-blueprint: #5d84a2; }
+html { background: #f9f5ee; color: #312c28; }
+body { min-width: 320px; margin: 0; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+button, input, select { font: inherit; } button { cursor: pointer; }

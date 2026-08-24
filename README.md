@@ -53,3 +53,12 @@ A user can, without logging in:
 6. Anyone opening that link sees the same room and can click "Duplicate" to make their own editable copy
 
 Everything beyond this (accounts, texture/color customization, furniture catalog expansion, mobile touch support, collaborative editing) is phased into `FEATURES.md` as v1.1+.
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+The editor works locally without a backend using browser storage. To enable shareable, cross-browser rooms and the database-backed Phase 2 catalog, create a free Supabase project, run the SQL files in `supabase/migrations/` in filename order, and populate `.env` from `.env.example`. No paid service is required.

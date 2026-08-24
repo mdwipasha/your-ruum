@@ -1,0 +1,18 @@
+import { useEffect, useRef } from 'react';
+import type Konva from 'konva';
+import { Circle, Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
+import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign } from '../lib/types';
+
+const ORIGIN = 48; const GRID = 10; const WIDTH = 780; const HEIGHT = 620;
+interface Props { design: RoomDesign; catalog: FurnitureCatalogItem[]; selectedId?: string | null; editable?: boolean; onSelect?: (id: string | null) => void; onChangeItem?: (id: string, patch: Partial<FurnitureInstance>) => void; stageRef?: React.RefObject<Konva.Stage | null>; }
+export default function RoomCanvas({ design, catalog, selectedId, editable = false, onSelect, onChangeItem, stageRef }: Props) {
+  const transformerRef = useRef<Konva.Transformer>(null); const selectedRef = useRef<Konva.Group>(null);
+  const lookup = new Map(catalog.map((item) => [item.type, item]));
+  useEffect(() => { if (editable && transformerRef.current) { transformerRef.current.nodes(selectedRef.current ? [selectedRef.current] : []); transformerRef.current.getLayer()?.batchDraw(); } }, [selectedId, editable]);
+  const points = design.room.points.flatMap(([x, y]) => [ORIGIN + x, ORIGIN + y]);
+  const itemSize = (item: FurnitureInstance) => { const product = lookup.get(item.type); return { width: product?.default_width_cm ?? 80, depth: product?.default_depth_cm ?? 60, color: item.color ?? product?.color ?? '#8c8178', label: product?.label ?? item.type }; };
+  return <div className="overflow-auto bg-[#e8e1d5] p-3"><Stage ref={stageRef} width={WIDTH} height={HEIGHT} className="bg-[#fcfaf5] shadow-sm" onMouseDown={(e) => { if (editable && e.target === e.target.getStage()) onSelect?.(null); }}>
+    <Layer listening={false}>{Array.from({ length: 79 }, (_, i) => <Line key={`v${i}`} points={[i * GRID, 0, i * GRID, HEIGHT]} stroke="#ded8ce" strokeWidth={i % 5 === 0 ? 0.8 : 0.35} />)}{Array.from({ length: 63 }, (_, i) => <Line key={`h${i}`} points={[0, i * GRID, WIDTH, i * GRID]} stroke="#ded8ce" strokeWidth={i % 5 === 0 ? 0.8 : 0.35} />)}<Line points={points} closed fill={design.room.floorColor} stroke={design.room.wallColor} strokeWidth={10} lineJoin="round" /></Layer>
+    <Layer>{design.furniture.map((item) => { const size = itemSize(item); const selected = item.id === selectedId; return <Group key={item.id} ref={selected ? selectedRef : undefined} x={ORIGIN + item.x} y={ORIGIN + item.y} rotation={item.rotation} draggable={editable} onClick={() => onSelect?.(item.id)} onTap={() => onSelect?.(item.id)} onDragEnd={(e) => onChangeItem?.(item.id, { x: Math.round((e.target.x() - ORIGIN) / GRID) * GRID, y: Math.round((e.target.y() - ORIGIN) / GRID) * GRID })} onTransformEnd={(e) => { const node = e.target; const next = Math.max(0.25, Math.min(3, item.scale * node.scaleX())); node.scaleX(1); node.scaleY(1); onChangeItem?.(item.id, { scale: next, rotation: Math.round(node.rotation() / 15) * 15 }); }}><Rect width={size.width * item.scale} height={size.depth * item.scale} fill={size.color} cornerRadius={8} shadowColor="#312c28" shadowBlur={selected ? 6 : 2} shadowOpacity={0.16} /><Text text={size.label} width={size.width * item.scale} height={size.depth * item.scale} align="center" verticalAlign="middle" fontSize={Math.max(10, Math.min(15, 12 * item.scale))} fontStyle="bold" fill="#fff" listening={false} /><Circle x={8} y={8} radius={3} fill="#fff" opacity={0.8} listening={false} /></Group>; })}{editable && <Transformer ref={transformerRef} rotateEnabled enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']} boundBoxFunc={(oldBox, newBox) => (newBox.width < 25 || newBox.height < 25 ? oldBox : newBox)} />}</Layer>
+  </Stage></div>;
+}

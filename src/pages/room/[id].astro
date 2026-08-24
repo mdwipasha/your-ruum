@@ -1,0 +1,6 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import SharedRoomView from '../../components/SharedRoomView';
+const { id } = Astro.params;
+---
+<Layout title="Shared room · Dream Room Designer"><SharedRoomView roomId={id!} client:load /></Layout>
