@@ -1,4 +1,5 @@
-import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance } from './types';
+import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign } from './types';
+import { furnitureDimensionsCm } from './three-mapping';
 
 export interface GuideLine {
   orientation: 'vertical' | 'horizontal';
@@ -6,7 +7,6 @@ export interface GuideLine {
   start: number; // start coordinate
   end: number; // end coordinate
   type: 'center' | 'edge' | 'wall' | 'room_bound';
-  label?: string;
 }
 
 export interface SnapResult {
@@ -97,7 +97,8 @@ export function generateRoomPolygon(
 /**
  * Calculates smart guides and snapped position when dragging an object in the room.
  */
-export function calculateSmartGuides(
+/* Superseded snapping implementation retained here briefly for migration context.
+function legacyCalculateSmartGuides(
   target: { x: number; y: number; width: number; height: number; id: string },
   design: RoomDesign,
   catalogByType: Map<string, FurnitureCatalogItem>,
@@ -308,6 +309,150 @@ export function calculateSmartGuides(
   }
 
   return { x: snappedX, y: snappedY, guides };
+}
+*/
+
+type DraggableBounds = {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  centerX: number;
+  centerY: number;
+};
+
+function rotatedBounds(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotation = 0
+): DraggableBounds {
+  const radians = (rotation * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const corners: [number, number][] = [
+    [0, 0],
+    [width, 0],
+    [width, height],
+    [0, height],
+  ].map(([localX, localY]) => [
+    x + localX * cos - localY * sin,
+    y + localX * sin + localY * cos,
+  ]);
+  const xs = corners.map(([pointX]) => pointX);
+  const ys = corners.map(([, pointY]) => pointY);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+
+  return { minX, maxX, minY, maxY, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
+}
+
+/**
+ * Finds the closest horizontal and vertical alignment target for a dragged
+ * object. Guides are intentionally visual-only: no labels or measurement
+ * callouts are created while dragging.
+ */
+export function calculateSmartGuides(
+  target: { x: number; y: number; width: number; height: number; id: string; rotation?: number },
+  design: RoomDesign,
+  catalogByType: Map<string, FurnitureCatalogItem>,
+  tolerance = 12
+): SnapResult {
+  const roomXs = design.room.points.map(([x]) => x);
+  const roomYs = design.room.points.map(([, y]) => y);
+  const minRoomX = Math.min(...roomXs);
+  const maxRoomX = Math.max(...roomXs);
+  const minRoomY = Math.min(...roomYs);
+  const maxRoomY = Math.max(...roomYs);
+  const targetBounds = rotatedBounds(target.x, target.y, target.width, target.height, target.rotation);
+  const guides: GuideLine[] = [];
+
+  type AxisCandidate = { distance: number; delta: number; position: number; type: GuideLine['type'] };
+  let bestX: AxisCandidate | undefined;
+  let bestY: AxisCandidate | undefined;
+  const consider = (
+    axis: 'x' | 'y',
+    targetValue: number,
+    referenceValue: number,
+    type: GuideLine['type']
+  ) => {
+    const distance = Math.abs(referenceValue - targetValue);
+    if (distance > tolerance) return;
+    const candidate = { distance, delta: referenceValue - targetValue, position: referenceValue, type };
+    if (axis === 'x') {
+      if (!bestX || candidate.distance < bestX.distance) bestX = candidate;
+    } else if (!bestY || candidate.distance < bestY.distance) {
+      bestY = candidate;
+    }
+  };
+
+  const alignAgainst = (bounds: DraggableBounds, type: GuideLine['type']) => {
+    const targetXAnchors = [targetBounds.minX, targetBounds.centerX, targetBounds.maxX];
+    const referenceXAnchors = [bounds.minX, bounds.centerX, bounds.maxX];
+    const targetYAnchors = [targetBounds.minY, targetBounds.centerY, targetBounds.maxY];
+    const referenceYAnchors = [bounds.minY, bounds.centerY, bounds.maxY];
+    for (const targetAnchor of targetXAnchors) {
+      for (const referenceAnchor of referenceXAnchors) consider('x', targetAnchor, referenceAnchor, type);
+    }
+    for (const targetAnchor of targetYAnchors) {
+      for (const referenceAnchor of referenceYAnchors) consider('y', targetAnchor, referenceAnchor, type);
+    }
+  };
+
+  // Outer room edges and centre provide wall, edge, and centre snapping.
+  alignAgainst(
+    {
+      minX: minRoomX,
+      maxX: maxRoomX,
+      minY: minRoomY,
+      maxY: maxRoomY,
+      centerX: (minRoomX + maxRoomX) / 2,
+      centerY: (minRoomY + maxRoomY) / 2,
+    },
+    'room_bound'
+  );
+
+  for (const other of design.furniture) {
+    if (other.id === target.id) continue;
+    const dimensions = furnitureDimensionsCm(other, catalogByType.get(other.type));
+    alignAgainst(rotatedBounds(other.x, other.y, dimensions.width, dimensions.depth, other.rotation), 'edge');
+  }
+
+  for (const wall of design.walls ?? []) {
+    if (wall.id === target.id) continue;
+    alignAgainst(
+      rotatedBounds(wall.x, wall.y, wall.length, wall.thickness ?? 12, wall.rotation),
+      'wall'
+    );
+  }
+
+  if (bestX) {
+    guides.push({
+      orientation: 'vertical',
+      position: bestX.position,
+      start: minRoomY,
+      end: maxRoomY,
+      type: bestX.type,
+    });
+  }
+  if (bestY) {
+    guides.push({
+      orientation: 'horizontal',
+      position: bestY.position,
+      start: minRoomX,
+      end: maxRoomX,
+      type: bestY.type,
+    });
+  }
+
+  return {
+    x: target.x + (bestX?.delta ?? 0),
+    y: target.y + (bestY?.delta ?? 0),
+    guides,
+  };
 }
 
 /**

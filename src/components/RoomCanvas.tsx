@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type Konva from 'konva';
-import { Arrow, Circle, Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
+import { Circle, Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
 import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance } from '../lib/types';
-import {
-  calculateObjectDistances,
-  calculateSmartGuides,
-  formatDimension,
-  type DistanceDimension,
-  type GuideLine,
-} from '../lib/measurements';
+import { calculateSmartGuides, type GuideLine } from '../lib/measurements';
+import { furnitureDimensionsCm } from '../lib/three-mapping';
 
 const ORIGIN = 60;
 const GRID = 10;
@@ -33,7 +28,6 @@ export default function RoomCanvas({
   selectedId,
   selectedWallId,
   editable = false,
-  unit = 'm',
   onSelect,
   onSelectWall,
   onChangeItem,
@@ -69,8 +63,8 @@ export default function RoomCanvas({
   const points = design.room.points.flatMap(([x, y]) => [ORIGIN + x, ORIGIN + y]);
 
   // Dynamic canvas workspace dimensions
-  const roomMaxX = Math.max(...design.room.points.map((p) => p[0]), 600);
-  const roomMaxY = Math.max(...design.room.points.map((p) => p[1]), 420);
+  const roomMaxX = Math.max(...design.room.points.map((p) => p[0]));
+  const roomMaxY = Math.max(...design.room.points.map((p) => p[1]));
   const stageWidth = Math.max(1400, roomMaxX + ORIGIN * 2 + 400);
   const stageHeight = Math.max(1000, roomMaxY + ORIGIN * 2 + 400);
 
@@ -79,25 +73,23 @@ export default function RoomCanvas({
 
   const itemSize = (item: FurnitureInstance) => {
     const product = catalogByType.get(item.type);
+    const dimensions = furnitureDimensionsCm(item, product);
     return {
-      width: (product?.default_width_cm ?? 80) * item.scale,
-      depth: (product?.default_depth_cm ?? 60) * item.scale,
+      width: dimensions.width,
+      depth: dimensions.depth,
       color: item.color ?? product?.color ?? '#8c8178',
       label: product?.label ?? item.type,
     };
   };
 
-  const selectedItem = useMemo(
-    () => design.furniture.find((i) => i.id === selectedId),
-    [design.furniture, selectedId]
-  );
-
-  // Compute live distance dimension callouts
-  const liveDimensions: DistanceDimension[] = useMemo(() => {
-    if (!selectedItem) return [];
-    const cat = catalogByType.get(selectedItem.type);
-    return calculateObjectDistances(selectedItem, cat, design, unit);
-  }, [selectedItem, catalogByType, design, unit]);
+  const snapToGrid = (snap: ReturnType<typeof calculateSmartGuides>) => ({
+    x: snap.guides.some((guide) => guide.orientation === 'vertical')
+      ? snap.x
+      : Math.round(snap.x / GRID) * GRID,
+    y: snap.guides.some((guide) => guide.orientation === 'horizontal')
+      ? snap.y
+      : Math.round(snap.y / GRID) * GRID,
+  });
 
   const handleStageClick = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
     if (editable && e.target === e.target.getStage()) {
@@ -124,7 +116,7 @@ export default function RoomCanvas({
         onMouseDown={handleStageClick}
         onTouchStart={handleStageClick}
       >
-        {/* Layer 0: Background Grid, Room Floor & Outer Dimensions */}
+        {/* Layer 0: Background grid and room shell */}
         <Layer listening={false}>
           <Rect x={0} y={0} width={stageWidth} height={stageHeight} fill="#f9f6ef" />
 
@@ -160,62 +152,6 @@ export default function RoomCanvas({
             shadowOffset={{ x: 3, y: 3 }}
           />
 
-          {/* Real-World Outer Room Dimension Callouts */}
-          {/* Top Wall Dimension */}
-          <Group x={ORIGIN} y={ORIGIN - 24}>
-            <Line points={[0, 10, roomMaxX, 10]} stroke="#8f877d" strokeWidth={1.5} />
-            <Line points={[0, 4, 0, 16]} stroke="#8f877d" strokeWidth={1.5} />
-            <Line points={[roomMaxX, 4, roomMaxX, 16]} stroke="#8f877d" strokeWidth={1.5} />
-            <Rect
-              x={roomMaxX / 2 - 32}
-              y={0}
-              width={64}
-              height={18}
-              fill="#ffffff"
-              cornerRadius={4}
-              stroke="#ded7cc"
-              strokeWidth={1}
-            />
-            <Text
-              x={roomMaxX / 2 - 32}
-              y={4}
-              width={64}
-              text={formatDimension(roomMaxX, unit)}
-              align="center"
-              fontSize={10}
-              fontStyle="bold"
-              fill="#3a3530"
-            />
-          </Group>
-
-          {/* Left Wall Dimension */}
-          <Group x={ORIGIN - 24} y={ORIGIN}>
-            <Line points={[10, 0, 10, roomMaxY]} stroke="#8f877d" strokeWidth={1.5} />
-            <Line points={[4, 0, 16, 0]} stroke="#8f877d" strokeWidth={1.5} />
-            <Line points={[4, roomMaxY, 16, roomMaxY]} stroke="#8f877d" strokeWidth={1.5} />
-            <Rect
-              x={0}
-              y={roomMaxY / 2 - 10}
-              width={64}
-              height={18}
-              fill="#ffffff"
-              cornerRadius={4}
-              stroke="#ded7cc"
-              strokeWidth={1}
-              rotation={-90}
-            />
-            <Text
-              x={0}
-              y={roomMaxY / 2 - 6}
-              width={64}
-              text={formatDimension(roomMaxY, unit)}
-              align="center"
-              fontSize={10}
-              fontStyle="bold"
-              fill="#3a3530"
-              rotation={-90}
-            />
-          </Group>
         </Layer>
 
         {/* Layer 1: Partition Walls */}
@@ -254,10 +190,13 @@ export default function RoomCanvas({
                       y: currentY,
                       width: wallLength,
                       height: thickness,
+                      rotation: wall.rotation,
                     },
                     design,
                     catalogByType
                   );
+                  const next = snapToGrid(snap);
+                  node.position({ x: ORIGIN + next.x, y: ORIGIN + next.y });
                   setActiveGuides(snap.guides);
                 }}
                 onDragEnd={(e) => {
@@ -271,14 +210,14 @@ export default function RoomCanvas({
                       y: currentY,
                       width: wallLength,
                       height: thickness,
+                      rotation: wall.rotation,
                     },
                     design,
                     catalogByType
                   );
                   setActiveGuides([]);
-                  const finalX = Math.round(snap.x / GRID) * GRID;
-                  const finalY = Math.round(snap.y / GRID) * GRID;
-                  onChangeWall?.(wall.id, { x: finalX, y: finalY });
+                  const next = snapToGrid(snap);
+                  onChangeWall?.(wall.id, { x: next.x, y: next.y });
                 }}
                 onTransformEnd={(e) => {
                   const node = e.target;
@@ -317,16 +256,6 @@ export default function RoomCanvas({
                   strokeWidth={2}
                   dash={[6, 4]}
                   opacity={0.75}
-                  listening={false}
-                />
-                {/* 1:1 Scale Dimension label */}
-                <Text
-                  x={0}
-                  y={thickness + 3}
-                  text={formatDimension(wallLength, unit)}
-                  fontSize={10}
-                  fontStyle="bold"
-                  fill={isSelected ? '#bf684e' : '#6b6359'}
                   listening={false}
                 />
               </Group>
@@ -387,10 +316,13 @@ export default function RoomCanvas({
                       y: currentY,
                       width: size.width,
                       height: size.depth,
+                      rotation: item.rotation,
                     },
                     design,
                     catalogByType
                   );
+                  const next = snapToGrid(snap);
+                  node.position({ x: ORIGIN + next.x, y: ORIGIN + next.y });
                   setActiveGuides(snap.guides);
                 }}
                 onDragEnd={(e) => {
@@ -404,14 +336,14 @@ export default function RoomCanvas({
                       y: currentY,
                       width: size.width,
                       height: size.depth,
+                      rotation: item.rotation,
                     },
                     design,
                     catalogByType
                   );
                   setActiveGuides([]);
-                  const finalX = Math.round(snap.x / GRID) * GRID;
-                  const finalY = Math.round(snap.y / GRID) * GRID;
-                  onChangeItem?.(item.id, { x: finalX, y: finalY });
+                  const next = snapToGrid(snap);
+                  onChangeItem?.(item.id, { x: next.x, y: next.y });
                 }}
                 onTransformEnd={(e) => {
                   const node = e.target;
@@ -451,16 +383,6 @@ export default function RoomCanvas({
                   fill="#ffffff"
                   listening={false}
                 />
-                {/* 1:1 Scale Dimension Badge at top */}
-                <Text
-                  x={0}
-                  y={size.depth + 3}
-                  text={`${formatDimension(size.width, unit)} × ${formatDimension(size.depth, unit)}`}
-                  fontSize={9}
-                  fontStyle="bold"
-                  fill={selected ? '#bf684e' : '#736b61'}
-                  listening={false}
-                />
                 {/* Layer order indicator badge */}
                 <Circle x={7} y={7} radius={3} fill="#ffffff" opacity={0.85} listening={false} />
               </Group>
@@ -489,7 +411,7 @@ export default function RoomCanvas({
           )}
         </Layer>
 
-        {/* Layer 3: Smart Alignment Guides & Distance Dimension Annotations */}
+        {/* Layer 3: minimal visual snap guides, shown only while dragging */}
         <Layer listening={false}>
           {/* Active Smart Snapping Guides */}
           {activeGuides.map((guide, idx) => {
@@ -509,67 +431,9 @@ export default function RoomCanvas({
                   shadowBlur={4}
                   shadowOpacity={0.6}
                 />
-                {guide.label && (
-                  <Group
-                    x={isVert ? ORIGIN + guide.position + 4 : ORIGIN + (guide.start + guide.end) / 2 - 30}
-                    y={isVert ? ORIGIN + (guide.start + guide.end) / 2 - 8 : ORIGIN + guide.position + 4}
-                  >
-                    <Rect
-                      width={isVert ? 74 : 70}
-                      height={16}
-                      fill="#bf684e"
-                      cornerRadius={3}
-                    />
-                    <Text
-                      text={guide.label}
-                      width={isVert ? 74 : 70}
-                      height={16}
-                      align="center"
-                      verticalAlign="middle"
-                      fontSize={8.5}
-                      fontStyle="bold"
-                      fill="#ffffff"
-                    />
-                  </Group>
-                )}
               </Group>
             );
           })}
-
-          {/* Selected Item Distance Annotations */}
-          {liveDimensions.map((dim, idx) => (
-            <Group key={`dim_${idx}`}>
-              <Arrow
-                points={[ORIGIN + dim.start[0], ORIGIN + dim.start[1], ORIGIN + dim.end[0], ORIGIN + dim.end[1]]}
-                stroke="#6b7280"
-                fill="#6b7280"
-                strokeWidth={1.2}
-                pointerLength={5}
-                pointerWidth={4}
-                dash={[3, 3]}
-              />
-              <Rect
-                x={ORIGIN + (dim.start[0] + dim.end[0]) / 2 - 22}
-                y={ORIGIN + (dim.start[1] + dim.end[1]) / 2 - 8}
-                width={44}
-                height={16}
-                fill="#ffffff"
-                stroke="#d1d5db"
-                strokeWidth={1}
-                cornerRadius={3}
-              />
-              <Text
-                x={ORIGIN + (dim.start[0] + dim.end[0]) / 2 - 22}
-                y={ORIGIN + (dim.start[1] + dim.end[1]) / 2 - 5}
-                width={44}
-                text={dim.label}
-                align="center"
-                fontSize={9}
-                fontStyle="bold"
-                fill="#374151"
-              />
-            </Group>
-          ))}
         </Layer>
       </Stage>
     </div>

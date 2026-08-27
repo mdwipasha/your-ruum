@@ -90,10 +90,26 @@ export function roomPointToScene([x, y]: [number, number]) {
   return { x: x * CM_TO_M, z: y * CM_TO_M };
 }
 
-export function furnitureFootprint(item: FurnitureInstance, catalogItem?: FurnitureCatalogItem) {
+/**
+ * The canonical furniture footprint in RoomDesign units (centimetres).
+ * Both the Konva editor and the Three scene consume this so a catalog item
+ * cannot silently acquire different 2D and 3D proportions.
+ */
+export function furnitureDimensionsCm(
+  item: FurnitureInstance,
+  catalogItem?: FurnitureCatalogItem
+) {
   return {
-    width: (catalogItem?.default_width_cm ?? 80) * CM_TO_M * item.scale,
-    depth: (catalogItem?.default_depth_cm ?? 60) * CM_TO_M * item.scale,
+    width: (catalogItem?.default_width_cm ?? 80) * item.scale,
+    depth: (catalogItem?.default_depth_cm ?? 60) * item.scale,
+  };
+}
+
+export function furnitureFootprint(item: FurnitureInstance, catalogItem?: FurnitureCatalogItem) {
+  const dimensions = furnitureDimensionsCm(item, catalogItem);
+  return {
+    width: dimensions.width * CM_TO_M,
+    depth: dimensions.depth * CM_TO_M,
     height: (FURNITURE_HEIGHT_METERS[item.type] ?? 0.8) * item.scale,
   };
 }
