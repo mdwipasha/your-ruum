@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { Box3, Color, ExtrudeGeometry, Shape, Vector3 } from "three";
+import { Box3, Color, DoubleSide, ExtrudeGeometry, Shape, Vector3 } from "three";
 import type { Group, Material, Mesh, WebGLRenderer } from "three";
 import {
   DEFAULT_MODEL_URLS,
@@ -19,6 +19,7 @@ import {
   roomBounds,
   roomPointToScene,
   wallFootprint,
+  wallOpeningFootprint,
   wallToScene,
 } from "../lib/three-mapping";
 import type {
@@ -26,6 +27,7 @@ import type {
   FurnitureInstance,
   RoomDesign,
   WallInstance,
+  WallOpening,
 } from "../lib/types";
 
 type CameraMode = "orbit" | "walk";
@@ -90,6 +92,7 @@ function RoomShell({ design }: { design: RoomDesign }) {
           attach="material-1"
           color={design.room.wallColor}
           roughness={0.86}
+          side={DoubleSide}
         />
       </mesh>
     </>
@@ -281,31 +284,85 @@ function WalkCamera({ design }: { design: RoomDesign }) {
   return <PointerLockControls makeDefault />;
 }
 
-function InternalWall({
-  wall,
-  roomWallColor,
+function WallBlock({
+  start,
+  length,
+  bottom = 0,
+  height,
+  thickness,
+  color,
 }: {
-  wall: WallInstance;
-  roomWallColor: string;
+  start: number;
+  length: number;
+  bottom?: number;
+  height: number;
+  thickness: number;
+  color: string;
 }) {
+  if (length <= 0.001 || height <= 0.001) return null;
+  return (
+    <mesh
+      position={[start + length / 2, bottom + height / 2, thickness / 2]}
+      castShadow
+      receiveShadow
+    >
+      <boxGeometry args={[length, height, thickness]} />
+      <meshStandardMaterial color={color} roughness={0.86} side={DoubleSide} />
+    </mesh>
+  );
+}
+
+function WallOpeningVisual({ opening, wall }: { opening: WallOpening; wall: WallInstance }) {
+  const dimensions = wallOpeningFootprint(opening, wall);
+  if (opening.type === 'door') {
+    return (
+      <group position={[dimensions.offset, dimensions.elevation, dimensions.thickness / 2]} rotation={[0, -0.72 + ((opening.rotation ?? 0) * Math.PI) / 180, 0]}>
+        <mesh position={[dimensions.width / 2, dimensions.height / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[dimensions.width, dimensions.height, Math.max(0.035, dimensions.thickness * 0.28)]} />
+          <meshStandardMaterial color="#8c6249" roughness={0.72} side={DoubleSide} />
+        </mesh>
+      </group>
+    );
+  }
+  return (
+    <group>
+      <mesh position={[dimensions.offset + dimensions.width / 2, dimensions.elevation + dimensions.height / 2, dimensions.thickness / 2]} receiveShadow>
+        <boxGeometry args={[dimensions.width, dimensions.height, Math.max(0.018, dimensions.thickness * 0.22)]} />
+        <meshStandardMaterial color="#8ed4ee" transparent opacity={0.48} roughness={0.12} metalness={0.08} side={DoubleSide} depthWrite={false} />
+      </mesh>
+      <WallBlock start={dimensions.offset} length={dimensions.width} bottom={dimensions.elevation} height={0.045} thickness={dimensions.thickness * 1.18} color="#f5f0e6" />
+      <WallBlock start={dimensions.offset} length={0.045} bottom={dimensions.elevation} height={dimensions.height} thickness={dimensions.thickness * 1.18} color="#f5f0e6" />
+      <WallBlock start={dimensions.offset + dimensions.width - 0.045} length={0.045} bottom={dimensions.elevation} height={dimensions.height} thickness={dimensions.thickness * 1.18} color="#f5f0e6" />
+      <WallBlock start={dimensions.offset} length={dimensions.width} bottom={dimensions.elevation + dimensions.height - 0.045} height={0.045} thickness={dimensions.thickness * 1.18} color="#f5f0e6" />
+    </group>
+  );
+}
+
+function InternalWall({ wall, roomWallColor }: { wall: WallInstance; roomWallColor: string }) {
   const point = wallToScene(wall);
   const size = wallFootprint(wall);
+  const openings = [...(wall.openings ?? [])]
+    .map((opening) => ({
+      opening,
+      offset: Math.max(0, Math.min(opening.offset, wall.length - opening.width)) / 100,
+      width: Math.min(opening.width, wall.length) / 100,
+    }))
+    .sort((a, b) => a.offset - b.offset);
+  const blocks: ReactNode[] = [];
+  let cursor = 0;
+  openings.forEach(({ opening, offset, width }) => {
+    blocks.push(<WallBlock key={`${opening.id}-before`} start={cursor} length={Math.max(0, offset - cursor)} height={size.height} thickness={size.thickness} color={wall.color ?? roomWallColor} />);
+    const openingSize = wallOpeningFootprint(opening, wall);
+    blocks.push(<WallBlock key={`${opening.id}-below`} start={offset} length={width} height={Math.min(openingSize.elevation, size.height)} thickness={size.thickness} color={wall.color ?? roomWallColor} />);
+    const top = openingSize.elevation + openingSize.height;
+    blocks.push(<WallBlock key={`${opening.id}-above`} start={offset} length={width} bottom={top} height={Math.max(0, size.height - top)} thickness={size.thickness} color={wall.color ?? roomWallColor} />);
+    cursor = Math.max(cursor, offset + width);
+  });
+  blocks.push(<WallBlock key="wall-tail" start={cursor} length={Math.max(0, size.length - cursor)} height={size.height} thickness={size.thickness} color={wall.color ?? roomWallColor} />);
   return (
-    <group
-      position={[point.x, 0, point.z]}
-      rotation={[0, point.rotationY, 0]}
-    >
-      <mesh
-        position={[size.length / 2, size.height / 2, size.thickness / 2]}
-        castShadow
-        receiveShadow
-      >
-        <boxGeometry args={[size.length, size.height, size.thickness]} />
-        <meshStandardMaterial
-          color={wall.color ?? roomWallColor}
-          roughness={0.86}
-        />
-      </mesh>
+    <group position={[point.x, 0, point.z]} rotation={[0, point.rotationY, 0]}>
+      {blocks}
+      {openings.map(({ opening }) => <WallOpeningVisual key={opening.id} opening={opening} wall={wall} />)}
     </group>
   );
 }

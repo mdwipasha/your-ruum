@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type Konva from 'konva';
 import { Circle, Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
-import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance } from '../lib/types';
+import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance, WallOpening } from '../lib/types';
 import { calculateSmartGuides, type GuideLine } from '../lib/measurements';
 import { furnitureDimensionsCm } from '../lib/three-mapping';
 
@@ -13,12 +13,15 @@ interface Props {
   catalog: FurnitureCatalogItem[];
   selectedId?: string | null;
   selectedWallId?: string | null;
+  selectedOpeningId?: string | null;
   editable?: boolean;
   unit?: 'm' | 'cm';
   onSelect?: (id: string | null) => void;
   onSelectWall?: (id: string | null) => void;
   onChangeItem?: (id: string, patch: Partial<FurnitureInstance>) => void;
   onChangeWall?: (id: string, patch: Partial<WallInstance>) => void;
+  onSelectOpening?: (wallId: string | null, openingId: string | null) => void;
+  onChangeOpening?: (wallId: string, openingId: string, patch: Partial<WallOpening>) => void;
   stageRef?: React.RefObject<Konva.Stage | null>;
 }
 
@@ -27,11 +30,14 @@ export default function RoomCanvas({
   catalog,
   selectedId,
   selectedWallId,
+  selectedOpeningId,
   editable = false,
   onSelect,
   onSelectWall,
   onChangeItem,
   onChangeWall,
+  onSelectOpening,
+  onChangeOpening,
   stageRef,
 }: Props) {
   const furnitureTransformerRef = useRef<Konva.Transformer>(null);
@@ -95,6 +101,7 @@ export default function RoomCanvas({
     if (editable && e.target === e.target.getStage()) {
       onSelect?.(null);
       onSelectWall?.(null);
+      onSelectOpening?.(null, null);
       setActiveGuides([]);
     }
   };
@@ -173,10 +180,12 @@ export default function RoomCanvas({
                 onClick={() => {
                   onSelect?.(null);
                   onSelectWall?.(wall.id);
+                  onSelectOpening?.(null, null);
                 }}
                 onTap={() => {
                   onSelect?.(null);
                   onSelectWall?.(wall.id);
+                  onSelectOpening?.(null, null);
                 }}
                 onDragMove={(e) => {
                   if (!editable) return;
@@ -258,6 +267,76 @@ export default function RoomCanvas({
                   opacity={0.75}
                   listening={false}
                 />
+                {(wall.openings ?? []).map((opening) => {
+                  const openingSelected = opening.id === selectedOpeningId;
+                  const openingColor = opening.type === 'window' ? '#67b7d1' : '#bf684e';
+                  const maxOffset = Math.max(0, wallLength - opening.width);
+                  return (
+                    <Group
+                      key={opening.id}
+                      x={Math.max(0, Math.min(maxOffset, opening.offset))}
+                      y={-4}
+                      rotation={opening.rotation ?? 0}
+                      draggable={editable}
+                      dragBoundFunc={(position) => ({
+                        x: Math.max(0, Math.min(maxOffset, position.x)),
+                        y: -4,
+                      })}
+                      onClick={(event) => {
+                        event.cancelBubble = true;
+                        onSelect?.(null);
+                        onSelectWall?.(wall.id);
+                        onSelectOpening?.(wall.id, opening.id);
+                      }}
+                      onTap={(event) => {
+                        event.cancelBubble = true;
+                        onSelect?.(null);
+                        onSelectWall?.(wall.id);
+                        onSelectOpening?.(wall.id, opening.id);
+                      }}
+                      onDragEnd={(event) => {
+                        onChangeOpening?.(wall.id, opening.id, {
+                          offset: Math.round(event.target.x() / GRID) * GRID,
+                        });
+                      }}
+                    >
+                      <Rect
+                        width={opening.width}
+                        height={thickness + 8}
+                        fill={opening.type === 'window' ? '#c9ecf5' : '#f9f6ef'}
+                        opacity={opening.type === 'window' ? 0.92 : 1}
+                        stroke={openingSelected ? '#bf684e' : openingColor}
+                        strokeWidth={openingSelected ? 3 : 1.5}
+                        cornerRadius={2}
+                      />
+                      {opening.type === 'door' ? (
+                        <>
+                          <Line
+                            points={[2, thickness + 5, opening.width - 2, 2]}
+                            stroke={openingColor}
+                            strokeWidth={1.5}
+                            dash={[4, 3]}
+                            listening={false}
+                          />
+                          <Circle
+                            x={opening.width - 8}
+                            y={thickness / 2 + 2}
+                            radius={2.5}
+                            fill={openingColor}
+                            listening={false}
+                          />
+                        </>
+                      ) : (
+                        <Line
+                          points={[opening.width / 2, 1, opening.width / 2, thickness + 7]}
+                          stroke="#458aa2"
+                          strokeWidth={1.5}
+                          listening={false}
+                        />
+                      )}
+                    </Group>
+                  );
+                })}
               </Group>
             );
           })}
@@ -298,10 +377,12 @@ export default function RoomCanvas({
                 draggable={editable}
                 onClick={() => {
                   onSelectWall?.(null);
+                  onSelectOpening?.(null, null);
                   onSelect?.(item.id);
                 }}
                 onTap={() => {
                   onSelectWall?.(null);
+                  onSelectOpening?.(null, null);
                   onSelect?.(item.id);
                 }}
                 onDragMove={(e) => {

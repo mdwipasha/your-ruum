@@ -1,4 +1,4 @@
-import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance } from './types';
+import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance, WallOpening } from './types';
 
 export const CM_TO_M = 1 / 100;
 export const DEFAULT_MODEL_URLS: Record<string, string> = {
@@ -88,6 +88,17 @@ export function wallFootprint(wall: WallInstance) {
 
 export function roomPointToScene([x, y]: [number, number]) {
   return { x: x * CM_TO_M, z: y * CM_TO_M };
+}
+
+/** Canonical wall-opening dimensions in metres, derived from RoomDesign cm values. */
+export function wallOpeningFootprint(opening: WallOpening, wall: WallInstance) {
+  return {
+    offset: opening.offset * CM_TO_M,
+    width: opening.width * CM_TO_M,
+    height: opening.height * CM_TO_M,
+    elevation: (opening.elevation ?? (opening.type === 'window' ? 90 : 0)) * CM_TO_M,
+    thickness: (wall.thickness ?? 12) * CM_TO_M,
+  };
 }
 
 /**

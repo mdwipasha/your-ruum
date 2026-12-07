@@ -3,7 +3,7 @@ import type Konva from 'konva';
 import { DEFAULT_ROOM } from '../lib/defaults';
 import { getCatalog, getRoom, saveRoom, saveRoomThumbnail } from '../lib/room-repository';
 import { getUser } from '../lib/auth';
-import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance } from '../lib/types';
+import type { FurnitureCatalogItem, FurnitureInstance, RoomDesign, WallInstance, WallOpening } from '../lib/types';
 import type { User } from '../lib/auth';
 import { formatDimension, generateRoomPolygon } from '../lib/measurements';
 import FurnitureCatalogPanel from './FurnitureCatalogPanel';
@@ -24,6 +24,7 @@ export default function RoomEditor2D({ roomId }: Props) {
   const [catalog, setCatalog] = useState<FurnitureCatalogItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedWallId, setSelectedWallId] = useState<string | null>(null);
+  const [selectedOpeningId, setSelectedOpeningId] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(Boolean(roomId));
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -32,6 +33,9 @@ export default function RoomEditor2D({ roomId }: Props) {
   const [user, setUser] = useState<User | null>(null);
   const [isPublic, setIsPublic] = useState<boolean>(true);
   const [unit, setUnit] = useState<'m' | 'cm'>('m');
+  const [roomBoxOpen, setRoomBoxOpen] = useState(false);
+  const [roomBoxWidth, setRoomBoxWidth] = useState(300);
+  const [roomBoxDepth, setRoomBoxDepth] = useState(240);
 
   const initialWidth = DEFAULT_ROOM.room.points[1][0];
   const initialDepth = DEFAULT_ROOM.room.points[2][1];
@@ -184,6 +188,10 @@ export default function RoomEditor2D({ roomId }: Props) {
     () => (design.walls ?? []).find((w) => w.id === selectedWallId),
     [design.walls, selectedWallId]
   );
+  const selectedOpening = useMemo(
+    () => selectedWall?.openings?.find((opening) => opening.id === selectedOpeningId),
+    [selectedWall, selectedOpeningId]
+  );
 
   const updateRoom = (patch: Partial<RoomDesign['room']>) =>
     setDesign((old) => ({ ...old, room: { ...old.room, ...patch } }));
@@ -225,6 +233,10 @@ export default function RoomEditor2D({ roomId }: Props) {
 
   // --- Furniture Actions ---
   const addItem = (item: FurnitureCatalogItem) => {
+    if (item.type.startsWith('door_') || item.type.startsWith('window_')) {
+      addOpening(item.type.startsWith('door_') ? 'door' : 'window', item);
+      return;
+    }
     const count = design.furniture.length;
     const instance: FurnitureInstance = {
       id: crypto.randomUUID(),
@@ -238,6 +250,7 @@ export default function RoomEditor2D({ roomId }: Props) {
     };
     setDesign((old) => ({ ...old, furniture: [...old.furniture, instance] }));
     setSelectedWallId(null);
+    setSelectedOpeningId(null);
     setSelectedId(instance.id);
     setCatalogOpenMobile(false);
   };
@@ -280,14 +293,99 @@ export default function RoomEditor2D({ roomId }: Props) {
       walls: [...(old.walls ?? []), newWall],
     }));
     setSelectedId(null);
+    setSelectedOpeningId(null);
     setSelectedWallId(newWall.id);
+  };
+
+  /** Creates four independent walls; each remains editable with the existing wall tools. */
+  const createRoomBox = () => {
+    const width = Math.max(80, Math.min(1800, Math.round(roomBoxWidth / 10) * 10));
+    const depth = Math.max(80, Math.min(1800, Math.round(roomBoxDepth / 10) * 10));
+    const roomWidth = Math.max(...design.room.points.map(([x]) => x));
+    const roomDepth = Math.max(...design.room.points.map(([, y]) => y));
+    const x = Math.max(20, Math.round((roomWidth - width) / 20) * 10);
+    const y = Math.max(20, Math.round((roomDepth - depth) / 20) * 10);
+    const height = design.room.wallHeight || 280;
+    const color = design.room.wallColor;
+    const walls: WallInstance[] = [
+      { id: crypto.randomUUID(), x, y, length: width, thickness: 12, height, rotation: 0, color },
+      { id: crypto.randomUUID(), x: x + width, y, length: depth, thickness: 12, height, rotation: 90, color },
+      { id: crypto.randomUUID(), x: x + width, y: y + depth, length: width, thickness: 12, height, rotation: 180, color },
+      { id: crypto.randomUUID(), x, y: y + depth, length: depth, thickness: 12, height, rotation: 270, color },
+    ];
+    setDesign((old) => ({ ...old, walls: [...(old.walls ?? []), ...walls] }));
+    setSelectedId(null);
+    setSelectedOpeningId(null);
+    setSelectedWallId(walls[0].id);
+    setRoomBoxOpen(false);
   };
 
   const updateWall = (id: string, patch: Partial<WallInstance>) =>
     setDesign((old) => ({
       ...old,
-      walls: (old.walls ?? []).map((w) => (w.id === id ? { ...w, ...patch } : w)),
+      walls: (old.walls ?? []).map((wall) => {
+        if (wall.id !== id) return wall;
+        const next = { ...wall, ...patch };
+        return {
+          ...next,
+          openings: next.openings?.map((opening) => ({
+            ...opening,
+            offset: Math.max(0, Math.min(opening.offset, next.length - opening.width)),
+          })),
+        };
+      }),
     }));
+
+  const addOpening = (type: 'door' | 'window', preset?: FurnitureCatalogItem) => {
+    const wall = (design.walls ?? []).find((item) => item.id === selectedWallId);
+    if (!wall) {
+      setStatus('Select a wall first, then add a door or window.');
+      return;
+    }
+    const width = preset?.default_width_cm ?? (type === 'door' ? 90 : 120);
+    const opening: WallOpening = {
+      id: crypto.randomUUID(),
+      type,
+      offset: Math.max(0, Math.round((wall.length - width) / 20) * 10),
+      width: Math.min(width, wall.length),
+      height: type === 'door' ? 210 : 120,
+      elevation: type === 'door' ? 0 : 90,
+      rotation: 0,
+    };
+    updateWall(wall.id, { openings: [...(wall.openings ?? []), opening] });
+    setSelectedId(null);
+    setSelectedOpeningId(opening.id);
+  };
+
+  const updateOpening = (wallId: string, openingId: string, patch: Partial<WallOpening>) =>
+    setDesign((old) => ({
+      ...old,
+      walls: (old.walls ?? []).map((wall) => {
+        if (wall.id !== wallId) return wall;
+        return {
+          ...wall,
+          openings: (wall.openings ?? []).map((opening) => {
+            if (opening.id !== openingId) return opening;
+            const next = { ...opening, ...patch };
+            return {
+              ...next,
+              width: Math.max(30, Math.min(next.width, wall.length)),
+              height: Math.max(30, Math.min(next.height, wall.height ?? 280)),
+              offset: Math.max(0, Math.min(next.offset, wall.length - next.width)),
+            };
+          }),
+        };
+      }),
+    }));
+
+  const deleteOpening = (wallId: string, openingId: string) => {
+    updateWall(wallId, {
+      openings: ((design.walls ?? []).find((wall) => wall.id === wallId)?.openings ?? []).filter(
+        (opening) => opening.id !== openingId
+      ),
+    });
+    setSelectedOpeningId(null);
+  };
 
   const deleteWall = (id: string) => {
     setDesign((old) => ({
@@ -295,6 +393,7 @@ export default function RoomEditor2D({ roomId }: Props) {
       walls: (old.walls ?? []).filter((w) => w.id !== id),
     }));
     if (selectedWallId === id) setSelectedWallId(null);
+    setSelectedOpeningId(null);
   };
 
   // --- Layering Controls ---
@@ -499,6 +598,33 @@ export default function RoomEditor2D({ roomId }: Props) {
           >
             + Add Wall
           </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setRoomBoxOpen((open) => !open)}
+              title="Create four editable walls as a room or partition"
+              className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs font-bold text-stone-700 hover:border-ink"
+            >
+              + Create Room
+            </button>
+            {roomBoxOpen && (
+              <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-stone-200 bg-white p-3 shadow-xl">
+                <p className="text-xs font-bold text-ink">Room box / partition</p>
+                <p className="mt-1 text-[11px] text-stone-500">Creates four separately editable walls.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-semibold text-stone-600">
+                    Width (cm)
+                    <input type="number" min={80} step={10} value={roomBoxWidth} onChange={(e) => setRoomBoxWidth(Number(e.target.value))} className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-xs" />
+                  </label>
+                  <label className="text-[11px] font-semibold text-stone-600">
+                    Depth (cm)
+                    <input type="number" min={80} step={10} value={roomBoxDepth} onChange={(e) => setRoomBoxDepth(Number(e.target.value))} className="mt-1 w-full rounded border border-stone-300 px-2 py-1 text-xs" />
+                  </label>
+                </div>
+                <button type="button" onClick={createRoomBox} className="mt-3 w-full rounded-lg bg-ink px-3 py-2 text-xs font-bold text-white hover:bg-black">Create editable walls</button>
+              </div>
+            )}
+          </div>
 
           <button
             onClick={exportPng}
@@ -668,18 +794,27 @@ export default function RoomEditor2D({ roomId }: Props) {
                 catalog={catalog}
                 selectedId={selectedId}
                 selectedWallId={selectedWallId}
+                selectedOpeningId={selectedOpeningId}
                 editable
                 unit={unit}
                 onSelect={(id) => {
                   setSelectedWallId(null);
+                  setSelectedOpeningId(null);
                   setSelectedId(id);
                 }}
                 onSelectWall={(id) => {
                   setSelectedId(null);
+                  setSelectedOpeningId(null);
                   setSelectedWallId(id);
+                }}
+                onSelectOpening={(wallId, openingId) => {
+                  setSelectedId(null);
+                  setSelectedWallId(wallId);
+                  setSelectedOpeningId(openingId);
                 }}
                 onChangeItem={updateItem}
                 onChangeWall={updateWall}
+                onChangeOpening={updateOpening}
                 stageRef={stageRef}
               />
             </Suspense>
@@ -695,10 +830,12 @@ export default function RoomEditor2D({ roomId }: Props) {
           selectedWallId={selectedWallId}
           onSelect={(id) => {
             setSelectedWallId(null);
+            setSelectedOpeningId(null);
             setSelectedId(id);
           }}
           onSelectWall={(id) => {
             setSelectedId(null);
+            setSelectedOpeningId(null);
             setSelectedWallId(id);
           }}
           onBringToFront={bringItemToFront}
@@ -715,8 +852,20 @@ export default function RoomEditor2D({ roomId }: Props) {
 
       {/* Dynamic Bottom Selected Properties Toolbar */}
       <footer className="min-h-14 sm:min-h-16 border-t border-stone-200 bg-paper px-4 sm:px-6 py-2.5">
-        {/* Case 1: Wall is Selected */}
-        {selectedWall ? (
+        {/* Case 1: A door or window is selected */}
+        {selectedWall && selectedOpening ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-bold text-sm text-ink">{selectedOpening.type === 'door' ? 'Door' : 'Window'} on wall</span>
+              <label className="flex items-center gap-1 text-stone-600">Offset <input type="number" min={0} max={selectedWall.length - selectedOpening.width} step={10} value={selectedOpening.offset} onChange={(e) => updateOpening(selectedWall.id, selectedOpening.id, { offset: Number(e.target.value) })} className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-center" /><span>cm</span></label>
+              <label className="flex items-center gap-1 text-stone-600">Width <input type="number" min={30} max={selectedWall.length} step={10} value={selectedOpening.width} onChange={(e) => updateOpening(selectedWall.id, selectedOpening.id, { width: Number(e.target.value) })} className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-center" /><span>cm</span></label>
+              <label className="flex items-center gap-1 text-stone-600">Height <input type="number" min={30} max={selectedWall.height ?? 280} step={10} value={selectedOpening.height} onChange={(e) => updateOpening(selectedWall.id, selectedOpening.id, { height: Number(e.target.value) })} className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-center" /><span>cm</span></label>
+              {selectedOpening.type === 'window' && <label className="flex items-center gap-1 text-stone-600">Sill <input type="number" min={0} max={(selectedWall.height ?? 280) - selectedOpening.height} step={10} value={selectedOpening.elevation ?? 90} onChange={(e) => updateOpening(selectedWall.id, selectedOpening.id, { elevation: Number(e.target.value) })} className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-center" /><span>cm</span></label>}
+              <label className="flex items-center gap-1 text-stone-600">Rotation <input type="number" min={-45} max={45} step={15} value={selectedOpening.rotation ?? 0} onChange={(e) => updateOpening(selectedWall.id, selectedOpening.id, { rotation: Number(e.target.value) })} className="w-14 rounded border border-stone-300 px-1.5 py-0.5 text-center" /><span>°</span></label>
+            </div>
+            <button onClick={() => deleteOpening(selectedWall.id, selectedOpening.id)} className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">Delete {selectedOpening.type}</button>
+          </div>
+        ) : selectedWall ? (
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-bold text-sm text-ink flex items-center gap-1.5">
@@ -785,6 +934,11 @@ export default function RoomEditor2D({ roomId }: Props) {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="flex gap-1.5">
+              <button onClick={() => addOpening('door')} className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:border-terracotta">+ Door</button>
+              <button onClick={() => addOpening('window')} className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:border-terracotta">+ Window</button>
             </div>
 
             <button

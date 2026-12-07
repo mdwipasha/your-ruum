@@ -5,6 +5,7 @@ export interface WallOpening {
   width: number; // width in cm (e.g. 90 for door, 120 for window)
   height: number; // height in cm (e.g. 210 for door, 120 for window)
   elevation?: number; // height from floor in cm (e.g. 0 for door, 90 for window)
+  rotation?: number; // local opening rotation in degrees; wall rotation is always inherited
 }
 
 export interface WallInstance {
